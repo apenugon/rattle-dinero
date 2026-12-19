@@ -1,0 +1,93 @@
+// Copyright 2026 rattle-dinero contributors
+// SPDX-License-Identifier: Apache-2.0
+
+//! CLI demo: run verified Dinero operations and print results.
+
+#![targets("x86_64-linux")]
+
+use fin_money::{Currency, RoundingMode};
+use rattle_dinero::Dinero;
+
+#[unconfined]
+pub fn main() {
+    println!("=== Rattle-Dinero CLI Demo ===\n");
+
+    // Basic construction
+    let usd = Dinero::usd(1050, 2).unwrap();
+    println!("USD: {} minor units @ scale {}", usd.amount(), usd.scale());
+
+    // Addition
+    let a = Dinero::usd(1000, 2).unwrap();
+    let b = Dinero::usd(500, 2).unwrap();
+    let sum = a.add(b).unwrap();
+    println!("\nAddition: 1000 + 500 = {}", sum.amount());
+
+    // Subtraction
+    let diff = a.subtract(b).unwrap();
+    println!("Subtraction: 1000 - 500 = {}", diff.amount());
+
+    // Multiplication
+    let product = a.multiply(3).unwrap();
+    println!("Multiplication: 1000 × 3 = {}", product.amount());
+
+    // Allocation (Hamilton largest-remainder)
+    let weights = [1i128, 1i128, 1i128];
+    let shares = a.allocate(&weights).unwrap();
+    assert!(shares.len() == 3);
+    let s0 = shares[0].amount();
+    let s1 = shares[1].amount();
+    let s2 = shares[2].amount();
+    println!("\nAllocate 1000 across [1, 1, 1]:");
+    println!("  Share 0: {}", s0);
+    println!("  Share 1: {}", s1);
+    println!("  Share 2: {}", s2);
+    // checked_add chain: raw `+` on i128 is an unchecked arithmetic goal in Rattle.
+    let total = s0
+        .checked_add(s1)
+        .and_then(|s| s.checked_add(s2));
+    println!("  Total: {:?} (penny conserved)", total);
+    assert!(total == Some(1000i128));
+
+    // Comparison
+    let larger = Dinero::usd(2000, 2).unwrap();
+    let comparison = a.compare(larger).unwrap();
+    println!("\nComparison: 1000 vs 2000 = {:?}", comparison);
+
+    // Transform scale
+    let transformed = a.transform_scale(4, RoundingMode::Down).unwrap();
+    println!("\nTransform scale: 1000 @ scale 2 → {} @ scale {}", 
+             transformed.amount(), transformed.scale());
+
+    // Trim scale
+    let untrimmed = Dinero::usd(1050, 4).unwrap();
+    let trimmed = untrimmed.trim_scale();
+    println!("Trim scale: 1050 @ scale 4 → {} @ scale {}", 
+             trimmed.amount(), trimmed.scale());
+
+    // Currency conversion
+    let eur = a.convert(Currency::eur(), 9, 1, RoundingMode::Down).unwrap();
+    println!("\nConvert USD 1000 → EUR: {} @ scale {} (rate 0.9)", 
+             eur.amount(), eur.scale());
+
+    // To units
+    let (major, minor) = a.to_units().unwrap();
+    println!("To units: 1000 = {} major, {} minor", major, minor);
+
+    // Bug fix demonstrations
+    println!("\n=== Verified Bug Fixes ===");
+
+    // Bug #3: MAX_SAFE_INTEGER addition
+    let max_safe = Dinero::usd(9007199254740991, 0).unwrap();
+    let two = Dinero::usd(2, 0).unwrap();
+    let exact_sum = max_safe.add(two).unwrap();
+    println!("MAX_SAFE_INTEGER + 2 = {} (JavaScript loses 1 cent)", exact_sum.amount());
+
+    // Bug #6: Largest-remainder optimality
+    let weights6 = [10i128, 3i128];
+    let optimal = a.allocate(&weights6).unwrap();
+    assert!(optimal.len() == 2);
+    println!("Allocate 1000 [10, 3]: [{}, {}] (largest-remainder optimal)", 
+             optimal[0].amount(), optimal[1].amount());
+
+    println!("\n=== All operations verified! ===");
+}

@@ -1,0 +1,17 @@
+-- Copyright 2026 rattle-dinero contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from RattleIntegers.Proofs.Integer use integers
+from Rattle.fin_money.specs.Sums use sum_z-append, sum_z-inc_at
+from Rattle.fin_allocate.specs use IsAllocation, inc_list_sum
+from RattleGenerated.Prelude use length, ℕ, ◌≡◌, ◌≤◌, ◌<◌, ◌+◌, pos
+
+pub ruleset default_tactic = (auto, integers, sum_z-append, sum_z-inc_at, inc_list_sum)
+
+-- CLI helper: from `length shares ≡ k`, derive `k ≤ length shares` (in bounds for index k-1).
+pub prove_three_shares_bound : (n : ℕ) → n ≡ 3 → 0 < n
+prove_three_shares_bound n eq = grind eq

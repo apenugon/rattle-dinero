@@ -1,0 +1,29 @@
+-- Copyright 2026 rattle-dinero contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattle_dinero.crate.given use
+    impl-Dinero-allocate-given,
+    impl-Dinero-allocate_first_compat-given,
+    impl-Dinero-allocate_scaled-given
+from RattleGenerated.Prelude use length, ℕ, ◌≡◌, ◌≤◌, ◌-◌
+
+abbrev pub impl-Dinero-allocate {𝓁} : impl-Dinero-allocate-given {𝓁, _}
+impl-Dinero-allocate = record {
+  loop-i = λ now. (now.i ≤ now.i-end) × (length now.result ≡ now.i);
+}
+
+abbrev pub impl-Dinero-allocate_first_compat {𝓁} : impl-Dinero-allocate_first_compat-given {𝓁, _}
+impl-Dinero-allocate_first_compat = record {
+  loop-i = λ now. (now.i ≤ now.i-end) × (length now.result ≡ now.i);
+}
+
+abbrev pub impl-Dinero-allocate_scaled {𝓁} : impl-Dinero-allocate_scaled-given {𝓁, _}
+impl-Dinero-allocate_scaled = record {
+  convert = λ now. (now.i ≤ length now.args.ratios.now)
+      × (length now.scaled_weights ≡ now.i);
+  convert-measure = λ now. length now.args.ratios - now.i;
+  loop-i = λ now. (now.i ≤ now.i-end) × (length now.result ≡ now.i);
+}

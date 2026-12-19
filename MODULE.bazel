@@ -1,0 +1,16 @@
+module(
+    name = "rattle_dinero",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",
+)
+
+bazel_dep(name = "rattle_fin")
+local_path_override(
+    module_name = "rattle_fin",
+    path = "../rattle-fin",
+)

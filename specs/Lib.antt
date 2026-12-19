@@ -1,0 +1,11 @@
+-- Copyright 2026 rattle-dinero contributors
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Mathematical specifications for rattle-dinero (re-exported from rattle-fin).
+
+pub from Rattle.fin_money.specs use ValueEq, upscale_preserves_value
+pub from Rattle.fin_money.specs.Rounding use
+    RoundMode, round_div, round_div_brackets, round_div_error_bound, round_div_exact,
+    half_even_tie_is_even
+pub from Rattle.fin_money.specs.Sums use sum_z, sum_z-append, sum_z-perm
+pub from Rattle.fin_allocate.specs use IsAllocation, InQuota, even_split_sum
