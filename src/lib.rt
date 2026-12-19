@@ -20,9 +20,15 @@ use fin_money::{
     Currency, FinError, format_decimal, Money, RoundingMode,
 };
 
+ghost { from Rattle.core.specs.Traits.Cmp use Ordering, Less, Equal, Greater };
+ghost { use Rattle.fin_money.specs.Rounding as R };
+ghost { from Rattle.fin_money.specs use ValueEq };
 ghost { from Rattle.fin_money.specs.Sums use sum_z };
-ghost { from Rattle.fin_allocate.specs use IsAllocation };
-ghost { from RattleIntegers.Integer use pos };
+ghost { from Rattle.fin_money.types use Down, Up, TowardsZero, AwayFromZero, HalfUp, HalfDown, HalfEven, HalfOdd, HalfTowardsZero, HalfAwayFromZero };
+ghost { from Rattle.fin_allocate.specs use AllInQuota, IsAllocation, IsHamiltonOptimal };
+ghost { from Rattle.rattle_dinero.types use Dinero };
+ghost { from RattleIntegers.Integer use magnitude, pos };
+ghost { from std.List use map };
 
 /// Rattle-Dinero monetary value: wraps `fin_money::Money` with the full Dinero.js v2 API.
 ///
@@ -128,7 +134,16 @@ impl Dinero {
     /// Upstream bug #3 fixed: `MAX_SAFE_INTEGER + 2` silently loses 1 cent in JavaScript;
     /// Rattle uses i128 with exact overflow checking.
     #[total]
-    pub fn add(&self, other: Dinero) -> Result<Dinero, FinError> {
+    pub fn add(&self, other: Dinero) -> Result<Dinero, FinError>
+        ensures {
+            (d : Dinero) → result ≡ Ok d →
+            (d.inner.currency ≡ self.now.inner.currency)
+            × (self.now.inner.scale ≤ d.inner.scale)
+            × (other.inner.scale ≤ d.inner.scale)
+            × (d.inner.amount ≡ self.now.inner.amount *ℤ pos (self.now.inner.currency.base ^ (d.inner.scale - self.now.inner.scale))
+                                +ℤ other.inner.amount *ℤ pos (other.inner.currency.base ^ (d.inner.scale - other.inner.scale)))
+        }
+    {
         match self.inner.add(other.inner) {
             Ok(result) => Ok(Dinero { inner: result }),
             Err(e) => Err(e),
@@ -137,7 +152,16 @@ impl Dinero {
 
     /// Exact integer subtraction (same currency, cross-scale, overflow-checked).
     #[total]
-    pub fn subtract(&self, other: Dinero) -> Result<Dinero, FinError> {
+    pub fn subtract(&self, other: Dinero) -> Result<Dinero, FinError>
+        ensures {
+            (d : Dinero) → result ≡ Ok d →
+            (d.inner.currency ≡ self.now.inner.currency)
+            × (self.now.inner.scale ≤ d.inner.scale)
+            × (other.inner.scale ≤ d.inner.scale)
+            × (d.inner.amount ≡ self.now.inner.amount *ℤ pos (self.now.inner.currency.base ^ (d.inner.scale - self.now.inner.scale))
+                                -ℤ other.inner.amount *ℤ pos (other.inner.currency.base ^ (d.inner.scale - other.inner.scale)))
+        }
+    {
         match self.inner.sub(other.inner) {
             Ok(result) => Ok(Dinero { inner: result }),
             Err(e) => Err(e),
@@ -149,7 +173,14 @@ impl Dinero {
     /// Upstream bug #4 fixed: `(1e9+1) × (1e7+3)` silently creates 1 cent in JavaScript;
     /// Rattle uses i128 with exact overflow checking.
     #[total]
-    pub fn multiply(&self, factor: i128) -> Result<Dinero, FinError> {
+    pub fn multiply(&self, factor: i128) -> Result<Dinero, FinError>
+        ensures {
+            (d : Dinero) → result ≡ Ok d →
+            (d.inner.amount ≡ self.now.inner.amount *ℤ factor)
+            × (d.inner.scale ≡ self.now.inner.scale)
+            × (d.inner.currency ≡ self.now.inner.currency)
+        }
+    {
         match self.inner.mul_int(factor) {
             Ok(result) => Ok(Dinero { inner: result }),
             Err(e) => Err(e),
@@ -166,7 +197,22 @@ impl Dinero {
         factor: i128,
         factor_scale: u8,
         mode: RoundingMode,
-    ) -> Result<Dinero, FinError> {
+    ) -> Result<Dinero, FinError>
+        ensures {
+            (d : Dinero) → result ≡ Ok d →
+            (d.inner.currency ≡ self.now.inner.currency)
+            × (self.now.inner.scale + factor_scale ≤ 18 →
+                (d.inner.scale ≡ self.now.inner.scale + factor_scale)
+                × (d.inner.amount ≡ self.now.inner.amount *ℤ factor))
+            × (18 < self.now.inner.scale + factor_scale →
+                (d.inner.scale ≡ 18)
+                × (d.inner.amount ≡ R.round_div (elim mode [
+                    Down ↦ R.Down | Up ↦ R.Up | TowardsZero ↦ R.TowardsZero | AwayFromZero ↦ R.AwayFromZero
+                  | HalfUp ↦ R.HalfUp | HalfDown ↦ R.HalfDown | HalfEven ↦ R.HalfEven | HalfOdd ↦ R.HalfOdd
+                  | HalfTowardsZero ↦ R.HalfTowardsZero | HalfAwayFromZero ↦ R.HalfAwayFromZero
+                ]) (self.now.inner.amount *ℤ factor) (self.now.inner.currency.base ^ (self.now.inner.scale + factor_scale - 18))))
+        }
+    {
         match self.inner.mul_scaled(factor, factor_scale, mode) {
             Ok(result) => Ok(Dinero { inner: result }),
             Err(e) => Err(e),
@@ -179,11 +225,17 @@ impl Dinero {
     /// respecting largest-remainder optimality, where remainder 0.7692 (index 1) > 0.2308 (index 0).
     /// Upstream Dinero.js produced [770, 230] by sorting on ratio instead of remainder.
     ///
-    /// Formally proves exact penny conservation (`sum_z shares == amount`).
+    /// Formally proves exact penny conservation (`IsAllocation`), exact quota bounds (`AllInQuota`),
+    /// and Hamilton largest-remainder optimality (`IsHamiltonOptimal`).
     #[total]
-    pub fn allocate(&self, weights: &[i128]) -> Result<Vec<Dinero>, FinError> {
-        // Delegate to fin_allocate's apportion_scaled with scale-0 weights (verified there).
-        // Avoids a local conversion loop so no loop invariant is needed here.
+    pub fn allocate(&self, weights: &[i128]) -> Result<Vec<Dinero>, FinError>
+        ensures {
+            (ds : List Dinero) → result ≡ Ok ds →
+            IsAllocation self.now.inner.amount weights.now (map (λ (d : Dinero). d.inner.amount) ds)
+            × AllInQuota self.now.inner.amount weights.now (magnitude (sum_z weights.now)) (map (λ (d : Dinero). d.inner.amount) ds)
+            × IsHamiltonOptimal self.now.inner.amount weights.now (magnitude (sum_z weights.now)) (map (λ (d : Dinero). d.inner.amount) ds)
+        }
+    {
         let shares = match apportion(
             self.inner.amount,
             weights,
@@ -194,10 +246,13 @@ impl Dinero {
         };
         let mut result = Vec::new();
         for i in 0..shares.len() {
-            match Dinero::new(shares[i], self.inner.currency, self.inner.scale) {
-                Ok(d) => result.push(d),
-                Err(e) => return Err(e),
-            }
+            result.push(Dinero {
+                inner: Money {
+                    amount: shares[i],
+                    currency: self.inner.currency,
+                    scale: self.inner.scale,
+                },
+            });
         }
         Ok(result)
     }
@@ -206,15 +261,24 @@ impl Dinero {
     ///
     /// Distributes leftover minor units sequentially to the first non-zero-weight entries.
     #[total]
-    pub fn allocate_first_compat(&self, weights: &[i128]) -> Result<Vec<Dinero>, FinError> {
+    pub fn allocate_first_compat(&self, weights: &[i128]) -> Result<Vec<Dinero>, FinError>
+        ensures {
+            (ds : List Dinero) → result ≡ Ok ds →
+            IsAllocation self.now.inner.amount weights.now (map (λ (d : Dinero). d.inner.amount) ds)
+            × AllInQuota self.now.inner.amount weights.now (magnitude (sum_z weights.now)) (map (λ (d : Dinero). d.inner.amount) ds)
+        }
+    {
         match allocate_first(self.inner.amount, weights) {
             Ok(shares) => {
                 let mut result = Vec::new();
                 for i in 0..shares.len() {
-                    match Dinero::new(shares[i], self.inner.currency, self.inner.scale) {
-                        Ok(d) => result.push(d),
-                        Err(e) => return Err(e),
-                    }
+                    result.push(Dinero {
+                        inner: Money {
+                            amount: shares[i],
+                            currency: self.inner.currency,
+                            scale: self.inner.scale,
+                        },
+                    });
                 }
                 Ok(result)
             }
@@ -272,7 +336,17 @@ impl Dinero {
     /// Upstream bug #1 fixed: `compare(90_071_992_547_410@s2, 9_007_199_254_741_001@s4)` now
     /// returns Less instead of Equal; Rattle uses i128 with exact comparison.
     #[total]
-    pub fn compare(&self, other: Dinero) -> Result<Ordering, FinError> {
+    pub fn compare(&self, other: Dinero) -> Result<Ordering, FinError>
+        ensures {
+            (o : Ordering) → result ≡ Ok o →
+            (self.now.inner.currency.code ≡ other.inner.currency.code)
+            × (self.now.inner.currency.base ≡ other.inner.currency.base)
+            × (self.now.inner.currency.exponent ≡ other.inner.currency.exponent)
+            × (o ≡ Equal → ValueEq self.now.inner.currency.base self.now.inner.amount self.now.inner.scale other.inner.amount other.inner.scale)
+            × (o ≡ Less → self.now.inner.amount *ℤ pos (self.now.inner.currency.base ^ other.inner.scale) <ℤ other.inner.amount *ℤ pos (self.now.inner.currency.base ^ self.now.inner.scale))
+            × (o ≡ Greater → other.inner.amount *ℤ pos (self.now.inner.currency.base ^ self.now.inner.scale) <ℤ self.now.inner.amount *ℤ pos (self.now.inner.currency.base ^ other.inner.scale))
+        }
+    {
         self.inner.compare(other.inner)
     }
 
@@ -308,7 +382,14 @@ impl Dinero {
 
     /// Normalize scale to the maximum of all Dinero objects (same currency).
     #[total]
-    pub fn normalize_scale(&self, other: Dinero) -> Result<(Dinero, Dinero), FinError> {
+    pub fn normalize_scale(&self, other: Dinero) -> Result<(Dinero, Dinero), FinError>
+        ensures {
+            (p : Dinero × Dinero) → result ≡ Ok p →
+            (p.0.inner.scale ≡ p.1.inner.scale)
+            × ValueEq self.now.inner.currency.base self.now.inner.amount self.now.inner.scale p.0.inner.amount p.0.inner.scale
+            × ValueEq other.inner.currency.base other.inner.amount other.inner.scale p.1.inner.amount p.1.inner.scale
+        }
+    {
         match Money::normalize_pair(self.inner, other.inner) {
             Ok((a, b)) => Ok((Dinero { inner: a }, Dinero { inner: b })),
             Err(e) => Err(e),
@@ -317,7 +398,21 @@ impl Dinero {
 
     /// Transform to a new scale with exact rounding mode.
     #[total]
-    pub fn transform_scale(&self, new_scale: u8, mode: RoundingMode) -> Result<Dinero, FinError> {
+    pub fn transform_scale(&self, new_scale: u8, mode: RoundingMode) -> Result<Dinero, FinError>
+        ensures {
+            (d : Dinero) → result ≡ Ok d →
+            (d.inner.scale ≡ new_scale)
+            × (d.inner.currency ≡ self.now.inner.currency)
+            × (self.now.inner.scale ≤ new_scale →
+                ValueEq self.now.inner.currency.base self.now.inner.amount self.now.inner.scale d.inner.amount d.inner.scale)
+            × (new_scale < self.now.inner.scale →
+                d.inner.amount ≡ R.round_div (elim mode [
+                    Down ↦ R.Down | Up ↦ R.Up | TowardsZero ↦ R.TowardsZero | AwayFromZero ↦ R.AwayFromZero
+                  | HalfUp ↦ R.HalfUp | HalfDown ↦ R.HalfDown | HalfEven ↦ R.HalfEven | HalfOdd ↦ R.HalfOdd
+                  | HalfTowardsZero ↦ R.HalfTowardsZero | HalfAwayFromZero ↦ R.HalfAwayFromZero
+                ]) self.now.inner.amount (self.now.inner.currency.base ^ (self.now.inner.scale - new_scale)))
+        }
+    {
         match self.inner.transform_scale(new_scale, mode) {
             Ok(result) => Ok(Dinero { inner: result }),
             Err(e) => Err(e),
@@ -329,7 +424,13 @@ impl Dinero {
     /// Upstream bug #5 fixed: `trimScale(0, scale=5)` now correctly trims to currency exponent 2;
     /// Rattle uses verified loop with exact divisibility checking.
     #[total]
-    pub fn trim_scale(&self) -> Dinero {
+    pub fn trim_scale(&self) -> Dinero
+        ensures {
+            (result.inner.currency ≡ self.now.inner.currency)
+            × (result.inner.scale ≤ self.now.inner.scale)
+            × ValueEq self.now.inner.currency.base self.now.inner.amount self.now.inner.scale result.inner.amount result.inner.scale
+        }
+    {
         Dinero { inner: self.inner.trim_scale() }
     }
 
@@ -341,7 +442,21 @@ impl Dinero {
         rate_num: i128,
         rate_scale: u8,
         mode: RoundingMode,
-    ) -> Result<Dinero, FinError> {
+    ) -> Result<Dinero, FinError>
+        ensures {
+            (d : Dinero) → result ≡ Ok d →
+            (d.inner.currency ≡ target)
+            × (self.now.inner.scale + rate_scale ≤ 18 →
+                ValueEq target.base (self.now.inner.amount *ℤ rate_num) (self.now.inner.scale + rate_scale) d.inner.amount d.inner.scale)
+            × (18 < self.now.inner.scale + rate_scale →
+                (d.inner.scale ≡ 18)
+                × (d.inner.amount ≡ R.round_div (elim mode [
+                    Down ↦ R.Down | Up ↦ R.Up | TowardsZero ↦ R.TowardsZero | AwayFromZero ↦ R.AwayFromZero
+                  | HalfUp ↦ R.HalfUp | HalfDown ↦ R.HalfDown | HalfEven ↦ R.HalfEven | HalfOdd ↦ R.HalfOdd
+                  | HalfTowardsZero ↦ R.HalfTowardsZero | HalfAwayFromZero ↦ R.HalfAwayFromZero
+                ]) (self.now.inner.amount *ℤ rate_num) (target.base ^ (self.now.inner.scale + rate_scale - 18))))
+        }
+    {
         match self.inner.convert(target, rate_num, rate_scale, mode) {
             Ok(result) => Ok(Dinero { inner: result }),
             Err(e) => Err(e),
@@ -350,7 +465,12 @@ impl Dinero {
 
     /// Split into `(major, minor)` units such that `major * base^scale + minor == self.amount`.
     #[total]
-    pub fn to_units(&self) -> Result<(i128, i128), FinError> {
+    pub fn to_units(&self) -> Result<(i128, i128), FinError>
+        ensures {
+            (u : ℤ × ℤ) → result ≡ Ok u →
+            u.0 *ℤ pos (self.now.inner.currency.base ^ self.now.inner.scale) +ℤ u.1 ≡ self.now.inner.amount
+        }
+    {
         self.inner.to_units()
     }
 

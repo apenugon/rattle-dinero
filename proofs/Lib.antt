@@ -4,14 +4,31 @@
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
-from Rattle.core.specs.Lemmas.Auto use auto
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements
+from Rattle.fin_allocate.specs use take-full
+from RattleIntegers.Integer use ℤ
 from RattleIntegers.Proofs.Integer use integers
-from Rattle.fin_money.specs.Sums use sum_z-append, sum_z-inc_at
-from Rattle.fin_allocate.specs use IsAllocation, inc_list_sum
-from RattleGenerated.Prelude use length, ℕ, ◌≡◌, ◌≤◌, ◌<◌, ◌+◌, pos
+from native.List use get_elem?, length, take
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
 
-pub ruleset default_tactic = (auto, integers, sum_z-append, sum_z-inc_at, inc_list_sum)
+pub map-append : {A B : Type 0} (f : A → B) (xs ys : List A)
+    → map f (xs ++ ys) ≡ map f xs ++ map f ys
+map-append _ [] _ = refl
+map-append f (x ∷ xs) ys = ap (λ zs. f x ∷ zs) (map-append f xs ys)
 
--- CLI helper: from `length shares ≡ k`, derive `k ≤ length shares` (in bounds for index k-1).
-pub prove_three_shares_bound : (n : ℕ) → n ≡ 3 → 0 < n
-prove_three_shares_bound n eq = grind eq
+pub take_step_z : (xs : List ℤ) (k : ℕ) (x : ℤ)
+    → get_elem? xs k ≡ some x
+    → take (k + 1) xs ≡ take k xs ++ [ x ]
+take_step_z [] _ _ h = absurd (grind only (h))
+take_step_z (y ∷ _) zero x h =
+    let eq : y ≡ x = grind only (h) in ap (λ v. [ v ]) eq
+take_step_z (y ∷ xs) (suc k) x h =
+    let s1 : suc k + 1 ≡ suc (k + 1) = omega in
+    ap (λ n. take n (y ∷ xs)) s1 ∙ ap (λ ys. y ∷ ys) (take_step_z xs k x h)
+
+pub ruleset default_tactic = (
+    auto, with_elements, integers, map-append, take_step_z, take-full,
+)

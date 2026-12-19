@@ -8,16 +8,23 @@ from Rattle.rattle_dinero.crate.given use
     impl-Dinero-allocate-given,
     impl-Dinero-allocate_first_compat-given,
     impl-Dinero-allocate_scaled-given
-from RattleGenerated.Prelude use length, ℕ, ◌≡◌, ◌≤◌, ◌-◌
+from Rattle.rattle_dinero.types use Dinero
+from RattleGenerated.Prelude use length, ℕ, ◌-◌, ◌≡◌, ◌≤◌
+from native.List use take
+from std.List use map
 
 abbrev pub impl-Dinero-allocate {𝓁} : impl-Dinero-allocate-given {𝓁, _}
 impl-Dinero-allocate = record {
-  loop-i = λ now. (now.i ≤ now.i-end) × (length now.result ≡ now.i);
+  loop-i = λ now. (now.i ≤ now.i-end)
+      × (length now.result ≡ now.i)
+      × (map (λ (d : Dinero). d.inner.amount) now.result ≡ take now.i now.shares);
 }
 
 abbrev pub impl-Dinero-allocate_first_compat {𝓁} : impl-Dinero-allocate_first_compat-given {𝓁, _}
 impl-Dinero-allocate_first_compat = record {
-  loop-i = λ now. (now.i ≤ now.i-end) × (length now.result ≡ now.i);
+  loop-i = λ now. (now.i ≤ now.i-end)
+      × (length now.result ≡ now.i)
+      × (map (λ (d : Dinero). d.inner.amount) now.result ≡ take now.i now.shares);
 }
 
 abbrev pub impl-Dinero-allocate_scaled {𝓁} : impl-Dinero-allocate_scaled-given {𝓁, _}
