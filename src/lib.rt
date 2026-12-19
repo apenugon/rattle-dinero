@@ -24,7 +24,7 @@ ghost { from Rattle.core.specs.Traits.Cmp use Ordering, Less, Equal, Greater };
 ghost { use Rattle.fin_money.specs.Rounding as R };
 ghost { from Rattle.fin_money.specs use ValueEq };
 ghost { from Rattle.fin_money.specs.Sums use sum_z };
-ghost { from Rattle.fin_money.types use Down, Up, TowardsZero, AwayFromZero, HalfUp, HalfDown, HalfEven, HalfOdd, HalfTowardsZero, HalfAwayFromZero };
+ghost { from Rattle.fin_money.types use FinError, Down, Up, TowardsZero, AwayFromZero, HalfUp, HalfDown, HalfEven, HalfOdd, HalfTowardsZero, HalfAwayFromZero };
 ghost { from Rattle.fin_allocate.specs use AllInQuota, IsAllocation, IsHamiltonOptimal };
 ghost { from Rattle.rattle_dinero.types use Dinero };
 ghost { from RattleIntegers.Integer use magnitude, pos };
@@ -44,7 +44,14 @@ impl Dinero {
     ///
     /// Returns `Err(FinError::InvalidScale)` if `scale > 18`.
     #[total]
-    pub fn new(amount: i128, currency: Currency, scale: u8) -> Result<Dinero, FinError> {
+    pub fn new(amount: i128, currency: Currency, scale: u8) -> Result<Dinero, FinError>
+        ensures {
+            elim result [
+              | Err _ ↦ 18 < scale
+              | Ok d ↦ (d.inner.amount ≡ amount) × (d.inner.currency ≡ currency) × (d.inner.scale ≡ scale) × (d.inner.scale ≤ 18)
+            ]
+        }
+    {
         match Money::new(amount, currency, scale) {
             Ok(inner) => Ok(Dinero { inner }),
             Err(e) => Err(e),
@@ -53,79 +60,140 @@ impl Dinero {
 
     /// Create a Dinero object at the currency's minor units (scale = exponent).
     #[total]
-    pub fn minor(amount: i128, currency: Currency) -> Dinero {
+    pub fn minor(amount: i128, currency: Currency) -> Dinero
+        ensures { (result.inner.amount ≡ amount) × (result.inner.currency ≡ currency) × (result.inner.scale ≡ currency.exponent) }
+    {
         Dinero { inner: Money::minor(amount, currency) }
     }
 
     /// Create a zero Dinero object in the given currency.
     #[total]
-    pub fn zero(currency: Currency) -> Dinero {
+    pub fn zero(currency: Currency) -> Dinero
+        ensures { (result.inner.amount ≡ pos 0) × (result.inner.currency ≡ currency) × (result.inner.scale ≡ currency.exponent) }
+    {
         Dinero { inner: Money::zero(currency) }
     }
 
     /// USD constructor (code=0x555344, base=10, exponent=2).
     #[total]
-    pub fn usd(amount: i128, scale: u8) -> Result<Dinero, FinError> {
+    pub fn usd(amount: i128, scale: u8) -> Result<Dinero, FinError>
+        ensures {
+            elim result [
+              | Err _ ↦ 18 < scale
+              | Ok d ↦ (d.inner.amount ≡ amount) × (d.inner.scale ≡ scale) × (d.inner.currency.code ≡ 5591876) × (d.inner.currency.base ≡ 10) × (d.inner.currency.exponent ≡ 2)
+            ]
+        }
+    {
         Dinero::new(amount, Currency::usd(), scale)
     }
 
     /// EUR constructor (code=0x455552, base=10, exponent=2).
     #[total]
-    pub fn eur(amount: i128, scale: u8) -> Result<Dinero, FinError> {
+    pub fn eur(amount: i128, scale: u8) -> Result<Dinero, FinError>
+        ensures {
+            elim result [
+              | Err _ ↦ 18 < scale
+              | Ok d ↦ (d.inner.amount ≡ amount) × (d.inner.scale ≡ scale) × (d.inner.currency.code ≡ 4543826) × (d.inner.currency.base ≡ 10) × (d.inner.currency.exponent ≡ 2)
+            ]
+        }
+    {
         Dinero::new(amount, Currency::eur(), scale)
     }
 
     /// GBP constructor (code=0x474250, base=10, exponent=2).
     #[total]
-    pub fn gbp(amount: i128, scale: u8) -> Result<Dinero, FinError> {
+    pub fn gbp(amount: i128, scale: u8) -> Result<Dinero, FinError>
+        ensures {
+            elim result [
+              | Err _ ↦ 18 < scale
+              | Ok d ↦ (d.inner.amount ≡ amount) × (d.inner.scale ≡ scale) × (d.inner.currency.code ≡ 4670032) × (d.inner.currency.base ≡ 10) × (d.inner.currency.exponent ≡ 2)
+            ]
+        }
+    {
         Dinero::new(amount, Currency::gbp(), scale)
     }
 
     /// JPY constructor (code=0x4A5059, base=10, exponent=0).
     #[total]
-    pub fn jpy(amount: i128, scale: u8) -> Result<Dinero, FinError> {
+    pub fn jpy(amount: i128, scale: u8) -> Result<Dinero, FinError>
+        ensures {
+            elim result [
+              | Err _ ↦ 18 < scale
+              | Ok d ↦ (d.inner.amount ≡ amount) × (d.inner.scale ≡ scale) × (d.inner.currency.code ≡ 4870233) × (d.inner.currency.base ≡ 10) × (d.inner.currency.exponent ≡ 0)
+            ]
+        }
+    {
         Dinero::new(amount, Currency::jpy(), scale)
     }
 
     /// KWD constructor (code=0x4B5744, base=10, exponent=3).
     #[total]
-    pub fn kwd(amount: i128, scale: u8) -> Result<Dinero, FinError> {
+    pub fn kwd(amount: i128, scale: u8) -> Result<Dinero, FinError>
+        ensures {
+            elim result [
+              | Err _ ↦ 18 < scale
+              | Ok d ↦ (d.inner.amount ≡ amount) × (d.inner.scale ≡ scale) × (d.inner.currency.code ≡ 4937540) × (d.inner.currency.base ≡ 10) × (d.inner.currency.exponent ≡ 3)
+            ]
+        }
+    {
         Dinero::new(amount, Currency::kwd(), scale)
     }
 
     /// BTC constructor (code=0x425443, base=10, exponent=8).
     #[total]
-    pub fn btc(amount: i128, scale: u8) -> Result<Dinero, FinError> {
+    pub fn btc(amount: i128, scale: u8) -> Result<Dinero, FinError>
+        ensures {
+            elim result [
+              | Err _ ↦ 18 < scale
+              | Ok d ↦ (d.inner.amount ≡ amount) × (d.inner.scale ≡ scale) × (d.inner.currency.code ≡ 4346947) × (d.inner.currency.base ≡ 10) × (d.inner.currency.exponent ≡ 8)
+            ]
+        }
+    {
         Dinero::new(amount, Currency::btc(), scale)
     }
 
     /// MGA constructor (code=0x4D4741, base=5, exponent=1).
     #[total]
-    pub fn mga(amount: i128, scale: u8) -> Result<Dinero, FinError> {
+    pub fn mga(amount: i128, scale: u8) -> Result<Dinero, FinError>
+        ensures {
+            elim result [
+              | Err _ ↦ 18 < scale
+              | Ok d ↦ (d.inner.amount ≡ amount) × (d.inner.scale ≡ scale) × (d.inner.currency.code ≡ 5064513) × (d.inner.currency.base ≡ 5) × (d.inner.currency.exponent ≡ 1)
+            ]
+        }
+    {
         Dinero::new(amount, Currency::mga(), scale)
     }
 
     /// Get the underlying `fin_money::Money` value.
     #[total]
-    pub fn inner(&self) -> Money {
+    pub fn inner(&self) -> Money
+        ensures { result ≡ self.now.inner }
+    {
         self.inner
     }
 
     /// Get the amount in minor currency units.
     #[total]
-    pub fn amount(&self) -> i128 {
+    pub fn amount(&self) -> i128
+        ensures { result ≡ self.now.inner.amount }
+    {
         self.inner.amount
     }
 
     /// Get the currency.
     #[total]
-    pub fn currency(&self) -> Currency {
+    pub fn currency(&self) -> Currency
+        ensures { result ≡ self.now.inner.currency }
+    {
         self.inner.currency
     }
 
     /// Get the scale.
     #[total]
-    pub fn scale(&self) -> u8 {
+    pub fn scale(&self) -> u8
+        ensures { result ≡ self.now.inner.scale }
+    {
         self.inner.scale
     }
 
@@ -294,7 +362,10 @@ impl Dinero {
     pub fn allocate_scaled(
         &self,
         ratios: &[Dinero],
-    ) -> Result<Vec<Dinero>, FinError> {
+    ) -> Result<Vec<Dinero>, FinError>
+        ensures { length ratios.now ≡ 0 → result ≡ Err FinError.InvalidRatios }
+        ensures { elim result [ | Err _ ↦ ⊤ | Ok _ ↦ 0 < length ratios.now ] }
+    {
         if ratios.len() == 0 {
             return Err(FinError::InvalidRatios);
         }
@@ -352,7 +423,12 @@ impl Dinero {
 
     /// Check exact equality (same currency, cross-scale).
     #[total]
-    pub fn equal(&self, other: Dinero) -> Result<bool, FinError> {
+    pub fn equal(&self, other: Dinero) -> Result<bool, FinError>
+        ensures {
+            result ≡ Ok true →
+            ValueEq self.now.inner.currency.base self.now.inner.amount self.now.inner.scale other.inner.amount other.inner.scale
+        }
+    {
         match self.inner.compare(other.inner) {
             Ok(Ordering::Equal) => Ok(true),
             Ok(_) => Ok(false),
@@ -362,7 +438,12 @@ impl Dinero {
 
     /// Check if self is greater than other.
     #[total]
-    pub fn greater_than(&self, other: Dinero) -> Result<bool, FinError> {
+    pub fn greater_than(&self, other: Dinero) -> Result<bool, FinError>
+        ensures {
+            result ≡ Ok true →
+            other.inner.amount *ℤ pos (self.now.inner.currency.base ^ self.now.inner.scale) <ℤ self.now.inner.amount *ℤ pos (self.now.inner.currency.base ^ other.inner.scale)
+        }
+    {
         match self.inner.compare(other.inner) {
             Ok(Ordering::Greater) => Ok(true),
             Ok(_) => Ok(false),
@@ -372,7 +453,12 @@ impl Dinero {
 
     /// Check if self is less than other.
     #[total]
-    pub fn less_than(&self, other: Dinero) -> Result<bool, FinError> {
+    pub fn less_than(&self, other: Dinero) -> Result<bool, FinError>
+        ensures {
+            result ≡ Ok true →
+            self.now.inner.amount *ℤ pos (self.now.inner.currency.base ^ other.inner.scale) <ℤ other.inner.amount *ℤ pos (self.now.inner.currency.base ^ self.now.inner.scale)
+        }
+    {
         match self.inner.compare(other.inner) {
             Ok(Ordering::Less) => Ok(true),
             Ok(_) => Ok(false),
@@ -476,33 +562,59 @@ impl Dinero {
 
     /// Find minimum of two Dinero objects (same currency).
     #[total]
-    pub fn minimum(&self, other: Dinero) -> Result<Dinero, FinError> {
-        let items: [Money; 2] = [self.inner, other.inner];
-        match Money::min_slice(items.as_slice()) {
-            Ok(min) => Ok(Dinero { inner: min }),
+    pub fn minimum(&self, other: Dinero) -> Result<Dinero, FinError>
+        ensures {
+            (d : Dinero) → result ≡ Ok d →
+            (self.now.inner.currency.code ≡ other.inner.currency.code)
+            × (d.inner.amount *ℤ pos (self.now.inner.currency.base ^ self.now.inner.scale) ≤ℤ self.now.inner.amount *ℤ pos (self.now.inner.currency.base ^ d.inner.scale))
+            × (d.inner.amount *ℤ pos (self.now.inner.currency.base ^ other.inner.scale) ≤ℤ other.inner.amount *ℤ pos (self.now.inner.currency.base ^ d.inner.scale))
+        }
+    {
+        match self.inner.compare(other.inner) {
+            Ok(Ordering::Greater) => Ok(other),
+            Ok(_) => Ok(*self),
             Err(e) => Err(e),
         }
     }
 
     /// Find maximum of two Dinero objects (same currency).
     #[total]
-    pub fn maximum(&self, other: Dinero) -> Result<Dinero, FinError> {
-        let items: [Money; 2] = [self.inner, other.inner];
-        match Money::max_slice(items.as_slice()) {
-            Ok(max) => Ok(Dinero { inner: max }),
+    pub fn maximum(&self, other: Dinero) -> Result<Dinero, FinError>
+        ensures {
+            (d : Dinero) → result ≡ Ok d →
+            (self.now.inner.currency.code ≡ other.inner.currency.code)
+            × (self.now.inner.amount *ℤ pos (self.now.inner.currency.base ^ d.inner.scale) ≤ℤ d.inner.amount *ℤ pos (self.now.inner.currency.base ^ self.now.inner.scale))
+            × (other.inner.amount *ℤ pos (self.now.inner.currency.base ^ d.inner.scale) ≤ℤ d.inner.amount *ℤ pos (self.now.inner.currency.base ^ other.inner.scale))
+        }
+    {
+        match self.inner.compare(other.inner) {
+            Ok(Ordering::Less) => Ok(other),
+            Ok(_) => Ok(*self),
             Err(e) => Err(e),
         }
     }
 
     /// Check if two Dinero objects have the same currency.
     #[total]
-    pub fn has_same_currency(&self, other: Dinero) -> bool {
+    pub fn has_same_currency(&self, other: Dinero) -> bool
+        ensures {
+            result ≡ true →
+            (self.now.inner.currency.code ≡ other.inner.currency.code)
+            × (self.now.inner.currency.base ≡ other.inner.currency.base)
+            × (self.now.inner.currency.exponent ≡ other.inner.currency.exponent)
+        }
+    {
         self.inner.has_same_currency(other.inner)
     }
 
     /// Check if two Dinero objects have the same exact amount (ignoring currency).
     #[total]
-    pub fn has_same_amount(&self, other: Dinero) -> bool {
+    pub fn has_same_amount(&self, other: Dinero) -> bool
+        ensures {
+            result ≡ true →
+            ValueEq self.now.inner.currency.base self.now.inner.amount self.now.inner.scale other.inner.amount other.inner.scale
+        }
+    {
         match self.inner.has_same_amount(other.inner) {
             Ok(equals) => equals,
             Err(_) => false,
@@ -511,32 +623,42 @@ impl Dinero {
 
     /// Check if the amount is zero.
     #[total]
-    pub fn is_zero(&self) -> bool {
+    pub fn is_zero(&self) -> bool
+        ensures { (result ≡ true → self.now.inner.amount ≡ pos 0) × (self.now.inner.amount ≡ pos 0 → result ≡ true) }
+    {
         self.inner.is_zero()
     }
 
     /// Check if the amount is positive.
     #[total]
-    pub fn is_positive(&self) -> bool {
+    pub fn is_positive(&self) -> bool
+        ensures { (result ≡ true → pos 0 <ℤ self.now.inner.amount) × (pos 0 <ℤ self.now.inner.amount → result ≡ true) }
+    {
         self.inner.is_positive()
     }
 
     /// Check if the amount is negative.
     #[total]
-    pub fn is_negative(&self) -> bool {
+    pub fn is_negative(&self) -> bool
+        ensures { (result ≡ true → self.now.inner.amount <ℤ pos 0) × (self.now.inner.amount <ℤ pos 0 → result ≡ true) }
+    {
         self.inner.is_negative()
     }
 
     /// Convert to a decimal string using exact base-10 formatting.
     /// Delegates to fin_money::format_decimal for verified exact decimal representation.
     #[total]
-    pub fn to_decimal(&self) -> Result<String, FinError> {
+    pub fn to_decimal(&self) -> Result<String, FinError>
+        ensures { elim result [ | Err _ ↦ ⊤ | Ok s ↦ 0 < length s ] }
+    {
         format_decimal(self.inner.amount, self.inner.scale)
     }
 
     /// Create a clone of a Dinero object.
     #[total]
-    pub fn clone(self: &Dinero) -> Dinero {
+    pub fn clone(self: &Dinero) -> Dinero
+        ensures { result ≡ self.now }
+    {
         *self
     }
 }
